@@ -184,7 +184,7 @@
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/cannon@0.20.0/build/cannon.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
     <script src="https://esm.sh/nipplejs"></script>
     
     <script>
@@ -202,6 +202,7 @@
             prestige: 0,
             speedMultiplier: 1
         };
+        let recordsUnsubscribe = null;
         
         // Database connection
         const room = new WebsimSocket();
@@ -265,9 +266,6 @@
             directionalLight.shadow.mapSize.width = 2048;
             directionalLight.shadow.mapSize.height = 2048;
             scene.add(directionalLight);
-            
-            // Load saved records
-            loadRecords();
             
             // Event listeners
             setupEventListeners();
@@ -382,9 +380,7 @@
                 scene.add(mesh);
                 
                 // Physics body
-                const shape = new CANNON.Shape();
-                shape.type = CANNON.Shape.types.BOX;
-                shape.halfExtents = new CANNON.Vec3(segment.width/2, 1, 20);
+                const shape = new CANNON.Box(new CANNON.Vec3(segment.width/2, 1, 20));
                 const body = new CANNON.Body({ mass: 0 });
                 body.addShape(shape);
                 body.position.set(0, segment.height, segment.z);
@@ -541,7 +537,7 @@
             gameState.completed = true;
             
             // Save record
-            saveRecord(gameState.level, gameState.time);
+            await saveRecord(gameState.level, gameState.time);
             
             // Show completion message
             document.getElementById('levelInfo').innerHTML = `
@@ -566,16 +562,32 @@
             }, 2000);
         }
         
-        function saveRecord(level, time) {
-            const records = JSON.parse(localStorage.getItem('speedRunRecords') || '{}');
-            if (!records[level] || records[level] > time) {
-                records[level] = time;
-                localStorage.setItem('speedRunRecords', JSON.stringify(records));
+        async function saveRecord(level, time) {
+            const currentUser = await window.websim.getCurrentUser();
+            if (!currentUser || !currentUser.username) return;
+
+            const collection = room.collection('speedrun_record_v1');
+            const allRecords = collection.getList();
+            const myRecordsForLevel = allRecords.filter(r => r.username === currentUser.username && r.level_number === level);
+
+            if (myRecordsForLevel.length > 0) {
+                myRecordsForLevel.sort((a,b) => a.time - b.time);
+                const bestRecord = myRecordsForLevel[0];
+
+                if (time < bestRecord.time) {
+                    await collection.update(bestRecord.id, { time: time });
+                    // delete other records for this level for this user, if any
+                    for (let i = 1; i < myRecordsForLevel.length; i++) {
+                        await collection.delete(myRecordsForLevel[i].id);
+                    }
+                }
+            } else {
+                // no record for this level yet
+                await collection.create({
+                    level_number: level,
+                    time: time,
+                });
             }
-        }
-        
-        function loadRecords() {
-            return JSON.parse(localStorage.getItem('speedRunRecords') || '{}');
         }
         
         function updateUI() {
@@ -593,28 +605,61 @@
         
         function pauseGame() {
             gameState.paused = !gameState.paused;
-            document.getElementById('pauseMenu').style.display = gameState.paused ? 'block' : 'none';
+            const menu = document.getElementById('pauseMenu');
+            menu.style.display = gameState.paused ? 'block' : 'none';
+            if (!gameState.paused && recordsUnsubscribe) {
+                recordsUnsubscribe();
+                recordsUnsubscribe = null;
+                document.getElementById('recordsList').innerHTML = '';
+            }
         }
         
         function resumeGame() {
             gameState.paused = false;
             document.getElementById('pauseMenu').style.display = 'none';
+             if (recordsUnsubscribe) {
+                recordsUnsubscribe();
+                recordsUnsubscribe = null;
+                document.getElementById('recordsList').innerHTML = '';
+            }
         }
         
-        function viewRecords() {
-            const records = loadRecords();
+        async function viewRecords() {
             const recordsList = document.getElementById('recordsList');
             recordsList.innerHTML = '<h3>Personal Records</h3>';
-            
-            Object.entries(records).sort((a, b) => parseInt(a[0]) - parseInt(b[0])).forEach(([level, time]) => {
-                const div = document.createElement('div');
-                div.className = 'level-record';
-                div.innerHTML = `
-                    <span>Level ${level}</span>
-                    <span>${time.toFixed(2)}s</span>
-                `;
-                recordsList.appendChild(div);
-            });
+
+            if (recordsUnsubscribe) {
+                recordsUnsubscribe();
+            }
+
+            const currentUser = await window.websim.getCurrentUser();
+            if (!currentUser || !currentUser.username) {
+                recordsList.innerHTML += '<p>Could not load records.</p>';
+                return;
+            }
+
+            recordsUnsubscribe = room.collection('speedrun_record_v1')
+                .filter({ username: currentUser.username })
+                .subscribe(userRecords => {
+                    recordsList.innerHTML = '<h3>Personal Records</h3>';
+                    
+                    if (userRecords.length === 0) {
+                        recordsList.innerHTML += '<p>No records yet. Go race!</p>';
+                        return;
+                    }
+
+                    userRecords.sort((a, b) => parseInt(a.level_number) - parseInt(b.level_number));
+                    
+                    userRecords.forEach(record => {
+                        const div = document.createElement('div');
+                        div.className = 'level-record';
+                        div.innerHTML = `
+                            <span>Level ${record.level_number}</span>
+                            <span>${record.time.toFixed(2)}s</span>
+                        `;
+                        recordsList.appendChild(div);
+                    });
+                });
         }
         
         function restartLevel() {
@@ -674,4 +719,3 @@
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>
 </html>
-
