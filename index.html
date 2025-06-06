@@ -503,24 +503,24 @@
         function updatePlayer() {
             if (!gameState.started || gameState.paused) return;
             
-            const force = new CANNON.Vec3();
-            const speed = 15 * gameState.speedMultiplier;
+            const inputForce = new CANNON.Vec3();
+            const moveForce = 30 * gameState.speedMultiplier;
             
             const joystickData = joystick ? joystick.get() : null;
             const joystickDirection = joystickData ? joystickData.direction : null;
 
             // Handle input
             if (keys['KeyW'] || keys['ArrowUp'] || (joystickDirection && joystickDirection.y === 'up')) {
-                force.z += speed;
+                inputForce.z += moveForce;
             }
             if (keys['KeyS'] || keys['ArrowDown'] || (joystickDirection && joystickDirection.y === 'down')) {
-                force.z -= speed;
+                inputForce.z -= moveForce;
             }
             if (keys['KeyA'] || keys['ArrowLeft'] || (joystickDirection && joystickDirection.x === 'left')) {
-                force.x -= speed;
+                inputForce.x -= moveForce;
             }
             if (keys['KeyD'] || keys['ArrowRight'] || (joystickDirection && joystickDirection.x === 'right')) {
-                force.x += speed;
+                inputForce.x += moveForce;
             }
             
             // Brake
@@ -529,7 +529,7 @@
             }
             
             // Apply force
-            playerBody.applyImpulse(force, playerBody.position);
+            playerBody.applyForce(inputForce, playerBody.position);
             
             // Update player mesh position
             player.position.copy(playerBody.position);
