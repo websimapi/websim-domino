@@ -342,7 +342,7 @@
         }
         
         function generateTerrainData(levelNum) {
-            const segments = 50 + levelNum * 2;
+            const segments = 100 + levelNum * 5;
             const data = [];
             const chunkLength = 80; // Larger chunks
             
@@ -352,7 +352,7 @@
                 
                 // Create downhill slope with obstacles, adjusted for longer chunks
                 const height = Math.sin(progress * Math.PI * 4) * difficulty + 
-                              Math.random() * difficulty - progress * 40;
+                              Math.random() * difficulty - progress * 80;
                 
                 const width = 100 + Math.random() * 50; // Much wider terrain
                 const obstacles = [];
