@@ -344,23 +344,24 @@
         function generateTerrainData(levelNum) {
             const segments = 50 + levelNum * 2;
             const data = [];
+            const chunkLength = 80; // Larger chunks
             
             for (let i = 0; i < segments; i++) {
                 const progress = i / segments;
                 const difficulty = Math.min(levelNum * 0.1, 5);
                 
-                // Create downhill slope with obstacles
+                // Create downhill slope with obstacles, adjusted for longer chunks
                 const height = Math.sin(progress * Math.PI * 4) * difficulty + 
-                              Math.random() * difficulty - progress * 20;
+                              Math.random() * difficulty - progress * 40;
                 
-                const width = 30 + Math.random() * 20;
+                const width = 100 + Math.random() * 50; // Much wider terrain
                 const obstacles = [];
                 
                 // Add random obstacles
                 if (Math.random() < 0.3 + difficulty * 0.1) {
                     obstacles.push({
                         x: (Math.random() - 0.5) * width * 0.8,
-                        z: i * 40,
+                        z: i * chunkLength,
                         type: Math.random() > 0.5 ? 'rock' : 'tree'
                     });
                 }
@@ -369,7 +370,7 @@
                     height,
                     width,
                     obstacles,
-                    z: i * 40
+                    z: i * chunkLength
                 });
             }
             
@@ -386,10 +387,15 @@
                 if (obj.body) world.remove(obj.body);
             });
             terrain = [];
+
+            if (!terrainData || terrainData.length === 0) return;
+
+            // Dynamically determine chunk length to support old and new levels
+            const chunkLength = terrainData.length > 1 ? terrainData[1].z - terrainData[0].z : 80;
             
             terrainData.forEach((segment, i) => {
                 // Ground segment
-                const geometry = new THREE.BoxGeometry(segment.width, 2, 40);
+                const geometry = new THREE.BoxGeometry(segment.width, 2, chunkLength);
                 const material = new THREE.MeshLambertMaterial({ 
                     color: i % 2 === 0 ? 0xffffff : 0xf0f0f0 
                 });
@@ -399,7 +405,7 @@
                 scene.add(mesh);
                 
                 // Physics body
-                const shape = new CANNON.Box(new CANNON.Vec3(segment.width/2, 1, 20));
+                const shape = new CANNON.Box(new CANNON.Vec3(segment.width / 2, 1, chunkLength / 2));
                 const body = new CANNON.Body({ mass: 0 });
                 body.addShape(shape);
                 body.position.set(0, segment.height, segment.z);
@@ -497,24 +503,24 @@
         function updatePlayer() {
             if (!gameState.started || gameState.paused) return;
             
-            const impulse = new CANNON.Vec3();
-            const moveStrength = 5 * gameState.speedMultiplier; // Reduced from 15
+            const force = new CANNON.Vec3();
+            const speed = 15 * gameState.speedMultiplier;
             
             const joystickData = joystick ? joystick.get() : null;
             const joystickDirection = joystickData ? joystickData.direction : null;
 
             // Handle input
             if (keys['KeyW'] || keys['ArrowUp'] || (joystickDirection && joystickDirection.y === 'up')) {
-                impulse.z += moveStrength;
+                force.z += speed;
             }
             if (keys['KeyS'] || keys['ArrowDown'] || (joystickDirection && joystickDirection.y === 'down')) {
-                impulse.z -= moveStrength;
+                force.z -= speed;
             }
             if (keys['KeyA'] || keys['ArrowLeft'] || (joystickDirection && joystickDirection.x === 'left')) {
-                impulse.x -= moveStrength;
+                force.x -= speed;
             }
             if (keys['KeyD'] || keys['ArrowRight'] || (joystickDirection && joystickDirection.x === 'right')) {
-                impulse.x += moveStrength;
+                force.x += speed;
             }
             
             // Brake
@@ -522,8 +528,8 @@
                 playerBody.velocity.scale(0.9, playerBody.velocity);
             }
             
-            // Apply impulse
-            playerBody.applyImpulse(impulse, playerBody.position);
+            // Apply force
+            playerBody.applyImpulse(force, playerBody.position);
             
             // Update player mesh position
             player.position.copy(playerBody.position);
