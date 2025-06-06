@@ -491,6 +491,7 @@
             playerBody.material = new CANNON.Material();
             playerBody.material.friction = 0.1;
             playerBody.material.restitution = 0.3;
+            playerBody.linearDamping = 0.5; // Add damping to control terminal velocity
             world.add(playerBody);
         }
         
@@ -498,23 +499,23 @@
             if (!gameState.started || gameState.paused) return;
             
             const force = new CANNON.Vec3();
-            const speed = 15 * gameState.speedMultiplier;
+            const accelerationForce = 30 * gameState.speedMultiplier;
             
             const joystickData = joystick ? joystick.get() : null;
             const joystickDirection = joystickData ? joystickData.direction : null;
 
             // Handle input
             if (keys['KeyW'] || keys['ArrowUp'] || (joystickDirection && joystickDirection.y === 'up')) {
-                force.z += speed;
+                force.z += accelerationForce;
             }
             if (keys['KeyS'] || keys['ArrowDown'] || (joystickDirection && joystickDirection.y === 'down')) {
-                force.z -= speed;
+                force.z -= accelerationForce;
             }
             if (keys['KeyA'] || keys['ArrowLeft'] || (joystickDirection && joystickDirection.x === 'left')) {
-                force.x -= speed;
+                force.x -= accelerationForce;
             }
             if (keys['KeyD'] || keys['ArrowRight'] || (joystickDirection && joystickDirection.x === 'right')) {
-                force.x += speed;
+                force.x += accelerationForce;
             }
             
             // Brake
@@ -523,7 +524,7 @@
             }
             
             // Apply force
-            playerBody.applyImpulse(force, playerBody.position);
+            playerBody.applyForce(force, playerBody.position);
             
             // Update player mesh position
             player.position.copy(playerBody.position);
