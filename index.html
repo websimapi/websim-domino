@@ -191,7 +191,6 @@
         // Game state
         let scene, camera, renderer, world;
         let player, playerBody;
-        let groundMaterial, playerMaterial;
         let terrain = [];
         let gameState = {
             level: 1,
@@ -256,15 +255,6 @@
             world = new CANNON.World();
             world.gravity.set(0, -40, 0);
             world.broadphase = new CANNON.NaiveBroadphase();
-
-            // Materials
-            groundMaterial = new CANNON.Material("ground");
-            playerMaterial = new CANNON.Material("player");
-            const contactMaterial = new CANNON.ContactMaterial(groundMaterial, playerMaterial, {
-                friction: 0.05,
-                restitution: 0.3
-            });
-            world.addContactMaterial(contactMaterial);
             
             // Lighting
             const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
@@ -357,11 +347,11 @@
             
             for (let i = 0; i < segments; i++) {
                 const progress = i / segments;
-                const difficulty = Math.min(levelNum * 0.1, 5);
+                const difficulty = Math.min(levelNum * 0.1, 10);
                 
                 // Create downhill slope with obstacles
                 const height = Math.sin(progress * Math.PI * 4) * difficulty + 
-                              Math.random() * difficulty - progress * 20;
+                              Math.random() * difficulty - progress * (200 + levelNum * 20);
                 
                 const width = 30 + Math.random() * 20;
                 const obstacles = [];
@@ -413,7 +403,6 @@
                 const body = new CANNON.Body({ mass: 0 });
                 body.addShape(shape);
                 body.position.set(0, segment.height, segment.z);
-                body.material = groundMaterial;
                 world.add(body);
                 
                 terrain.push({ mesh, body });
@@ -453,7 +442,6 @@
             const body = new CANNON.Body({ mass: 0 });
             body.addShape(shape);
             body.position.set(obstacle.x, y, obstacle.z);
-            body.material = groundMaterial;
             world.add(body);
             
             terrain.push({ mesh, body });
@@ -500,8 +488,9 @@
             playerBody = new CANNON.Body({ mass: 1 });
             playerBody.addShape(shape);
             playerBody.position.set(0, 5, 0);
-            playerBody.material = playerMaterial;
-            playerBody.linearDamping = 0.3; // To simulate air resistance/friction and improve control
+            playerBody.material = new CANNON.Material();
+            playerBody.material.friction = 0.1;
+            playerBody.material.restitution = 0.3;
             world.add(playerBody);
         }
         
@@ -509,23 +498,23 @@
             if (!gameState.started || gameState.paused) return;
             
             const force = new CANNON.Vec3();
-            const moveForce = 8 * gameState.speedMultiplier; // Adjusted force for more gradual acceleration
+            const speed = 15 * gameState.speedMultiplier;
             
             const joystickData = joystick ? joystick.get() : null;
             const joystickDirection = joystickData ? joystickData.direction : null;
 
             // Handle input
             if (keys['KeyW'] || keys['ArrowUp'] || (joystickDirection && joystickDirection.y === 'up')) {
-                force.z += moveForce;
+                force.z += speed;
             }
             if (keys['KeyS'] || keys['ArrowDown'] || (joystickDirection && joystickDirection.y === 'down')) {
-                force.z -= moveForce;
+                force.z -= speed;
             }
             if (keys['KeyA'] || keys['ArrowLeft'] || (joystickDirection && joystickDirection.x === 'left')) {
-                force.x -= moveForce;
+                force.x -= speed;
             }
             if (keys['KeyD'] || keys['ArrowRight'] || (joystickDirection && joystickDirection.x === 'right')) {
-                force.x += moveForce;
+                force.x += speed;
             }
             
             // Brake
@@ -534,7 +523,7 @@
             }
             
             // Apply force
-            playerBody.applyForce(force, playerBody.position);
+            playerBody.applyImpulse(force, playerBody.position);
             
             // Update player mesh position
             player.position.copy(playerBody.position);
