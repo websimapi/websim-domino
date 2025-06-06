@@ -191,6 +191,7 @@
         // Game state
         let scene, camera, renderer, world;
         let player, playerBody;
+        let groundMaterial, playerMaterial;
         let terrain = [];
         let gameState = {
             level: 1,
@@ -255,6 +256,15 @@
             world = new CANNON.World();
             world.gravity.set(0, -40, 0);
             world.broadphase = new CANNON.NaiveBroadphase();
+
+            // Materials
+            groundMaterial = new CANNON.Material("ground");
+            playerMaterial = new CANNON.Material("player");
+            const contactMaterial = new CANNON.ContactMaterial(groundMaterial, playerMaterial, {
+                friction: 0.05,
+                restitution: 0.3
+            });
+            world.addContactMaterial(contactMaterial);
             
             // Lighting
             const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
@@ -403,6 +413,7 @@
                 const body = new CANNON.Body({ mass: 0 });
                 body.addShape(shape);
                 body.position.set(0, segment.height, segment.z);
+                body.material = groundMaterial;
                 world.add(body);
                 
                 terrain.push({ mesh, body });
@@ -442,6 +453,7 @@
             const body = new CANNON.Body({ mass: 0 });
             body.addShape(shape);
             body.position.set(obstacle.x, y, obstacle.z);
+            body.material = groundMaterial;
             world.add(body);
             
             terrain.push({ mesh, body });
@@ -488,9 +500,7 @@
             playerBody = new CANNON.Body({ mass: 1 });
             playerBody.addShape(shape);
             playerBody.position.set(0, 5, 0);
-            playerBody.material = new CANNON.Material();
-            playerBody.material.friction = 0.1;
-            playerBody.material.restitution = 0.3;
+            playerBody.material = playerMaterial;
             playerBody.linearDamping = 0.3; // To simulate air resistance/friction and improve control
             world.add(playerBody);
         }
