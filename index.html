@@ -504,44 +504,38 @@
             if (!gameState.started || gameState.paused) return;
             
             const force = new CANNON.Vec3();
-            const maxSpeed = 40 * gameState.speedMultiplier; // Maximum speed in m/s
-            const baseAcceleration = 8; // Base acceleration force
-            const currentSpeed = playerBody.velocity.length();
-            
-            // Calculate acceleration multiplier based on current speed (slower as you approach max speed)
-            const speedRatio = Math.min(currentSpeed / maxSpeed, 1);
-            const accelerationMultiplier = Math.max(0.1, 1 - speedRatio * 0.8); // Never go below 0.1
-            const acceleration = baseAcceleration * accelerationMultiplier * gameState.speedMultiplier;
+            const speed = 15 * gameState.speedMultiplier;
             
             const joystickData = joystick ? joystick.get() : null;
             const joystickDirection = joystickData ? joystickData.direction : null;
 
-            // Handle input with gradual acceleration
+            // Handle input
             if (keys['KeyW'] || keys['ArrowUp'] || (joystickDirection && joystickDirection.y === 'up')) {
-                force.z += acceleration;
+                force.z += speed;
             }
             if (keys['KeyS'] || keys['ArrowDown'] || (joystickDirection && joystickDirection.y === 'down')) {
-                force.z -= acceleration;
+                force.z -= speed;
             }
             if (keys['KeyA'] || keys['ArrowLeft'] || (joystickDirection && joystickDirection.x === 'left')) {
-                force.x -= acceleration;
+                force.x -= speed;
             }
             if (keys['KeyD'] || keys['ArrowRight'] || (joystickDirection && joystickDirection.x === 'right')) {
-                force.x += acceleration;
+                force.x += speed;
             }
             
             // Brake
             if (keys['Space']) {
-                playerBody.velocity.scale(0.95, playerBody.velocity);
+                playerBody.velocity.scale(0.9, playerBody.velocity);
             }
             
-            // Apply gradual force instead of impulse
-            playerBody.applyForce(force, playerBody.position);
+            // Apply force
+            playerBody.applyImpulse(force, playerBody.position);
             
             // Cap the velocity to prevent excessive speed
-            if (playerBody.velocity.lengthSquared() > maxSpeed * maxSpeed) {
+            const maxVelocity = 60; // Cannon.js units (m/s). Approx 216 km/h.
+            if (playerBody.velocity.lengthSquared() > maxVelocity * maxVelocity) {
                 playerBody.velocity.normalize();
-                playerBody.velocity.scale(maxSpeed, playerBody.velocity);
+                playerBody.velocity.scale(maxVelocity, playerBody.velocity);
             }
             
             // Update player mesh position
