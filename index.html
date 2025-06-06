@@ -482,7 +482,7 @@
         
         function createPlayer() {
             // Player visual
-            const geometry = new THREE.BoxGeometry(2, 0.5, 4);
+            const geometry = new THREE.BoxGeometry(2, 1, 4);
             const material = new THREE.MeshLambertMaterial({ color: 0xff4444 });
             player = new THREE.Mesh(geometry, material);
             player.position.set(0, 5, 0);
@@ -490,7 +490,7 @@
             scene.add(player);
             
             // Player physics
-            const shape = new CANNON.Box(new CANNON.Vec3(1, 0.25, 2));
+            const shape = new CANNON.Box(new CANNON.Vec3(1, 0.5, 2));
             playerBody = new CANNON.Body({ mass: 1 });
             playerBody.addShape(shape);
             playerBody.position.set(0, 5, 0);
@@ -502,35 +502,48 @@
         
         function updatePlayer() {
             if (!gameState.started || gameState.paused) return;
-            
-            const inputForce = new CANNON.Vec3();
-            const moveForce = 30 * gameState.speedMultiplier;
-            
+
+            const baseMaxSpeed = 35;
+            const maxSpeed = baseMaxSpeed * gameState.speedMultiplier;
+            const acceleration = 0.1;
+
+            let targetVelocityX = 0;
+            let targetVelocityZ = 0;
+
             const joystickData = joystick ? joystick.get() : null;
             const joystickDirection = joystickData ? joystickData.direction : null;
 
             // Handle input
             if (keys['KeyW'] || keys['ArrowUp'] || (joystickDirection && joystickDirection.y === 'up')) {
-                inputForce.z += moveForce;
+                targetVelocityZ += maxSpeed;
             }
             if (keys['KeyS'] || keys['ArrowDown'] || (joystickDirection && joystickDirection.y === 'down')) {
-                inputForce.z -= moveForce;
+                targetVelocityZ -= maxSpeed;
             }
             if (keys['KeyA'] || keys['ArrowLeft'] || (joystickDirection && joystickDirection.x === 'left')) {
-                inputForce.x -= moveForce;
+                targetVelocityX -= maxSpeed;
             }
             if (keys['KeyD'] || keys['ArrowRight'] || (joystickDirection && joystickDirection.x === 'right')) {
-                inputForce.x += moveForce;
+                targetVelocityX += maxSpeed;
             }
-            
+
+            // Normalize for diagonal movement to prevent faster speed
+            const magnitude = Math.sqrt(targetVelocityX ** 2 + targetVelocityZ ** 2);
+            if (magnitude > maxSpeed) {
+                targetVelocityX = (targetVelocityX / magnitude) * maxSpeed;
+                targetVelocityZ = (targetVelocityZ / magnitude) * maxSpeed;
+            }
+
+            // Smoothly interpolate to target velocity (lerp) for X and Z axes
+            playerBody.velocity.x += (targetVelocityX - playerBody.velocity.x) * acceleration;
+            playerBody.velocity.z += (targetVelocityZ - playerBody.velocity.z) * acceleration;
+
             // Brake
             if (keys['Space']) {
-                playerBody.velocity.scale(0.9, playerBody.velocity);
+                playerBody.velocity.x *= 0.9;
+                playerBody.velocity.z *= 0.9;
             }
-            
-            // Apply force
-            playerBody.applyForce(inputForce, playerBody.position);
-            
+
             // Update player mesh position
             player.position.copy(playerBody.position);
             player.quaternion.copy(playerBody.quaternion);
