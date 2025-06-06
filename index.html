@@ -497,60 +497,65 @@
             playerBody.material = new CANNON.Material();
             playerBody.material.friction = 0.1;
             playerBody.material.restitution = 0.3;
+            playerBody.angularDamping = 0.9;
             world.add(playerBody);
         }
         
         function updatePlayer() {
             if (!gameState.started || gameState.paused) return;
-            
-            const force = new CANNON.Vec3();
-            const speed = 15 * gameState.speedMultiplier;
-            
+
+            const acceleration = 30 * gameState.speedMultiplier;
+            const moveDirection = new CANNON.Vec3();
+
             const joystickData = joystick ? joystick.get() : null;
             const joystickDirection = joystickData ? joystickData.direction : null;
 
             // Handle input
             if (keys['KeyW'] || keys['ArrowUp'] || (joystickDirection && joystickDirection.y === 'up')) {
-                force.z += speed;
+                moveDirection.z += 1;
             }
             if (keys['KeyS'] || keys['ArrowDown'] || (joystickDirection && joystickDirection.y === 'down')) {
-                force.z -= speed;
+                moveDirection.z -= 1;
             }
             if (keys['KeyA'] || keys['ArrowLeft'] || (joystickDirection && joystickDirection.x === 'left')) {
-                force.x -= speed;
+                moveDirection.x -= 1;
             }
             if (keys['KeyD'] || keys['ArrowRight'] || (joystickDirection && joystickDirection.x === 'right')) {
-                force.x += speed;
+                moveDirection.x += 1;
             }
-            
+
             // Brake
             if (keys['Space']) {
                 playerBody.velocity.scale(0.9, playerBody.velocity);
             }
             
-            // Apply force
-            playerBody.applyImpulse(force, playerBody.position);
-            
+            // Apply force if there is movement input
+            if (moveDirection.lengthSquared() > 0) {
+                moveDirection.normalize();
+                const force = moveDirection.scale(acceleration);
+                playerBody.applyForce(force, playerBody.position);
+            }
+
             // Cap the velocity to prevent excessive speed
             const maxVelocity = 60; // Cannon.js units (m/s). Approx 216 km/h.
             if (playerBody.velocity.lengthSquared() > maxVelocity * maxVelocity) {
                 playerBody.velocity.normalize();
                 playerBody.velocity.scale(maxVelocity, playerBody.velocity);
             }
-            
+
             // Update player mesh position
             player.position.copy(playerBody.position);
             player.quaternion.copy(playerBody.quaternion);
-            
+
             // Update camera to follow player
             camera.position.x = player.position.x;
             camera.position.y = player.position.y + 15;
             camera.position.z = player.position.z - 20;
             camera.lookAt(player.position);
-            
+
             // Calculate speed
             gameState.speed = playerBody.velocity.length() * 3.6; // Convert to km/h
-            
+
             // Check for portal collision
             checkPortalCollision();
         }
