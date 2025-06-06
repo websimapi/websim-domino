@@ -276,11 +276,12 @@
         
         async function startGame() {
             document.getElementById('startScreen').style.display = 'none';
-            gameState.started = true;
             gameState.time = 0;
             
             await loadLevel(gameState.level);
             createPlayer();
+            
+            gameState.started = true;
             
             // Hide level info after 3 seconds
             setTimeout(() => {
