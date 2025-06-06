@@ -192,7 +192,6 @@
         let scene, camera, renderer, world;
         let player, playerBody;
         let terrain = [];
-        let groundMaterial, playerMaterial;
         let gameState = {
             level: 1,
             speed: 0,
@@ -256,19 +255,6 @@
             world = new CANNON.World();
             world.gravity.set(0, -40, 0);
             world.broadphase = new CANNON.NaiveBroadphase();
-            
-            // Materials
-            groundMaterial = new CANNON.Material("ground");
-            playerMaterial = new CANNON.Material("player");
-            const playerGroundContactMaterial = new CANNON.ContactMaterial(
-                groundMaterial,
-                playerMaterial,
-                {
-                    friction: 0.1,
-                    restitution: 0.3
-                }
-            );
-            world.addContactMaterial(playerGroundContactMaterial);
             
             // Lighting
             const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
@@ -420,7 +406,7 @@
                 
                 // Physics body
                 const shape = new CANNON.Box(new CANNON.Vec3(segment.width / 2, 1, chunkLength / 2));
-                const body = new CANNON.Body({ mass: 0, material: groundMaterial });
+                const body = new CANNON.Body({ mass: 0 });
                 body.addShape(shape);
                 body.position.set(0, segment.height, segment.z);
                 world.add(body);
@@ -459,7 +445,7 @@
             const shape = obstacle.type === 'rock' ? 
                 new CANNON.Sphere(2) : 
                 new CANNON.Cylinder(0.5, 1, 8, 8);
-            const body = new CANNON.Body({ mass: 0, material: groundMaterial });
+            const body = new CANNON.Body({ mass: 0 });
             body.addShape(shape);
             body.position.set(obstacle.x, y, obstacle.z);
             world.add(body);
@@ -505,69 +491,66 @@
             
             // Player physics
             const shape = new CANNON.Box(new CANNON.Vec3(1, 0.25, 2));
-            playerBody = new CANNON.Body({ mass: 1, material: playerMaterial });
+            playerBody = new CANNON.Body({ mass: 1 });
             playerBody.addShape(shape);
             playerBody.position.set(0, 5, 0);
-            playerBody.angularDamping = 0.9;
-            playerBody.linearDamping = 0.2; // Adds some resistance, making controls less floaty
+            playerBody.material = new CANNON.Material();
+            playerBody.material.friction = 0.1;
+            playerBody.material.restitution = 0.3;
             world.add(playerBody);
         }
         
         function updatePlayer() {
             if (!gameState.started || gameState.paused) return;
-
-            const moveForce = 50 * gameState.speedMultiplier; // Increased force for better control
-            const moveDirection = new CANNON.Vec3();
-
+            
+            const force = new CANNON.Vec3();
+            const controlForce = 30 * gameState.speedMultiplier;
+            
             const joystickData = joystick ? joystick.get() : null;
             const joystickDirection = joystickData ? joystickData.direction : null;
 
             // Handle input
             if (keys['KeyW'] || keys['ArrowUp'] || (joystickDirection && joystickDirection.y === 'up')) {
-                moveDirection.z += 1;
+                force.z += controlForce;
             }
             if (keys['KeyS'] || keys['ArrowDown'] || (joystickDirection && joystickDirection.y === 'down')) {
-                moveDirection.z -= 1;
+                force.z -= controlForce;
             }
             if (keys['KeyA'] || keys['ArrowLeft'] || (joystickDirection && joystickDirection.x === 'left')) {
-                moveDirection.x -= 1;
+                force.x -= controlForce;
             }
             if (keys['KeyD'] || keys['ArrowRight'] || (joystickDirection && joystickDirection.x === 'right')) {
-                moveDirection.x += 1;
+                force.x += controlForce;
             }
-
+            
             // Brake
             if (keys['Space']) {
                 playerBody.velocity.scale(0.9, playerBody.velocity);
             }
             
-            // Apply force if there is movement input
-            if (moveDirection.lengthSquared() > 0) {
-                moveDirection.normalize();
-                const force = moveDirection.scale(moveForce);
-                playerBody.applyForce(force, playerBody.position);
-            }
-
+            // Apply force
+            playerBody.applyForce(force, playerBody.position);
+            
             // Cap the velocity to prevent excessive speed
             const maxVelocity = 60; // Cannon.js units (m/s). Approx 216 km/h.
             if (playerBody.velocity.lengthSquared() > maxVelocity * maxVelocity) {
                 playerBody.velocity.normalize();
                 playerBody.velocity.scale(maxVelocity, playerBody.velocity);
             }
-
+            
             // Update player mesh position
             player.position.copy(playerBody.position);
             player.quaternion.copy(playerBody.quaternion);
-
+            
             // Update camera to follow player
             camera.position.x = player.position.x;
             camera.position.y = player.position.y + 15;
             camera.position.z = player.position.z - 20;
             camera.lookAt(player.position);
-
+            
             // Calculate speed
             gameState.speed = playerBody.velocity.length() * 3.6; // Convert to km/h
-
+            
             // Check for portal collision
             checkPortalCollision();
         }
